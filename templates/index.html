@@ -174,9 +174,26 @@
             <div class="kdb-result hidden" id="kdb-result">
               <div class="kdb-result-header">
                 <span class="kdb-result-meta" id="kdb-result-meta"></span>
+                <div class="kdb-result-tools">
+                  <span class="kdb-filter-count" id="kdb-filter-count"></span>
+                  <input type="search" id="kdb-filter" class="kdb-filter hidden" placeholder="Filter rows…" autocomplete="off" aria-label="Filter result rows">
+                </div>
               </div>
               <p class="kdb-error hidden" id="kdb-error"></p>
               <div class="kdb-table-wrap" id="kdb-table-wrap"></div>
+              <div class="kdb-pager hidden" id="kdb-pager">
+                <span class="kdb-page-range" id="kdb-page-range"></span>
+                <div class="kdb-pager-controls">
+                  <button type="button" class="kdb-page-btn" id="kdb-prev" aria-label="Previous page">‹ Prev</button>
+                  <span class="kdb-page-label" id="kdb-page-label"></span>
+                  <button type="button" class="kdb-page-btn" id="kdb-next" aria-label="Next page">Next ›</button>
+                  <select id="kdb-page-size" class="kdb-page-size" aria-label="Rows per page">
+                    <option value="50" selected>50 / page</option>
+                    <option value="100">100 / page</option>
+                    <option value="200">200 / page</option>
+                  </select>
+                </div>
+              </div>
               <pre class="kdb-raw hidden" id="kdb-raw"></pre>
               <p class="kdb-note hidden" id="kdb-note"></p>
             </div>

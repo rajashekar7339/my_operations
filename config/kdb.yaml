@@ -1,10 +1,12 @@
 # kdb+ endpoint used by the KDB Console (sidebar → KDB Console).
-# Use the same host:port you open in the browser, e.g.
-#   http://<host>:2345/select from AgentData
+# The default points at the local mock in ../mock_kdb/ (see its README).
+# Swap host/port for the real endpoint when ready, e.g.
+#   host: your-kdb-host
+#   port: 2345
 #
 # Environment variables KDB_HOST, KDB_PORT and KDB_TIMEOUT override these values.
-host: YOUR_KDB_HOST
-port: 2345
+host: 127.0.0.1
+port: 9002
 timeout_seconds: 60
 # Safety cap on the response size read by the console.
 max_result_mb: 30

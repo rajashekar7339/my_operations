@@ -41,7 +41,16 @@ Then run My Operations and open **App Dashboard**.
 
 ### KDB Console
 
-Point `config/kdb.yaml` at your kdb+ HTTP endpoint (the same `host:port` you use in the browser), or set `KDB_HOST` / `KDB_PORT` environment variables. Open **KDB Console**, type a q expression, and press **Ctrl+Enter** to run it. Results render as tables via the `.j.j` JSON view; saved queries are stored in SQLite at `data/kdb_queries.sqlite3`.
+Point `config/kdb.yaml` at your kdb+ HTTP endpoint (the same `host:port` you use in the browser), or set `KDB_HOST` / `KDB_PORT` environment variables. Open **KDB Console**, type a q expression, and press **Ctrl+Enter** to run it. Results render as tables via the `.j.j` JSON view, with a generic filter box that searches every column and pagination (50/100/200 rows per page); filtering always covers the full response, not just the current page. Saved queries are stored in SQLite at `data/kdb_queries.sqlite3`.
+
+The checked-in config points at a local mock on `127.0.0.1:9002`. To try the console without a kdb+ install:
+
+```bash
+cd ../mock_kdb && python mock.py     # terminal 1
+uvicorn app.main:app --reload --port 8000   # terminal 2, from my_operations
+```
+
+The mock serves 90 `AgentData` records (`time`, `sym`, 19 metrics) and understands the console examples; it is not a q engine. See `../mock_kdb/README.md`.
 
 ## Docs for agents
 

@@ -749,6 +749,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 0.75rem;
 }
@@ -757,6 +758,120 @@ html, body {
   font-family: var(--mono);
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.kdb-result-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
+.kdb-filter-count {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.kdb-filter {
+  width: 220px;
+  max-width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.8125rem;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.kdb-filter:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.kdb-filter::placeholder {
+  color: rgba(139, 146, 158, 0.7);
+}
+
+.kdb-filter.hidden {
+  display: none;
+}
+
+.kdb-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.kdb-pager.hidden {
+  display: none;
+}
+
+.kdb-page-range {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.kdb-pager-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.kdb-page-btn {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.kdb-page-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.kdb-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.kdb-page-label {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.kdb-page-size {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.kdb-page-size:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .kdb-error {
@@ -953,5 +1068,26 @@ html, body {
 @media (max-width: 900px) {
   .kdb-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .kdb-result-tools {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .kdb-filter {
+    flex: 1;
+    width: auto;
+  }
+
+  .kdb-pager {
+    align-items: flex-start;
+  }
+
+  .kdb-pager-controls {
+    flex-wrap: wrap;
+    margin-left: 0;
   }
 }

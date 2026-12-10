@@ -144,7 +144,6 @@ def run_query(query: str, as_json: bool = True) -> dict[str, Any]:
         "query": query,
         "elapsed_ms": elapsed_ms,
         "bytes": len(raw),
-        "text": text,
     }
 
     if as_json:
@@ -152,9 +151,18 @@ def run_query(query: str, as_json: bool = True) -> dict[str, Any]:
             result["data"] = json.loads(text)
         except json.JSONDecodeError:
             result["data"] = None
+            result["text"] = text
             result["json_error"] = (
                 "KDB response was not valid JSON; showing raw text instead."
             )
+        else:
+            # The parsed data is what the UI renders. Don't also ship the raw
+            # JSON string to the browser; for large results that nearly doubles
+            # the response size and browser memory.
+            if result["data"] is None:
+                result["text"] = text
+    else:
+        result["text"] = text
     return result
 
 

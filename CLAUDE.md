@@ -33,7 +33,7 @@ Open http://127.0.0.1:8000
 | `app/services/kdb.py` | kdb+ HTTP proxy, `.j.j` JSON wrapping, SQLite saved queries |
 | `config/apps.yaml` | App × environment actuator URLs (local mock by default) |
 | `config/apps.example.yaml` | Template for real environment URLs |
-| `config/kdb.yaml` | kdb+ host/port/timeout for KDB Console |
+| `config/kdb.yaml` | kdb+ host/port/timeout for KDB Console (local mock by default) |
 | `data/` | Runtime SQLite store for saved queries (gitignored) |
 | `templates/index.html` | Shell: sidebar + task panels |
 | `static/css/app.css` | UI styles |
@@ -126,23 +126,39 @@ Swap URLs in `config/apps.yaml` for real actuator endpoints when ready.
 
 Multiline q editor that proxies expressions to the kdb+ HTTP interface — the same `http://<host>:<port>/<q expression>` the team uses in a browser.
 
-**Endpoint config:** `config/kdb.yaml` (`host`, `port`, `timeout_seconds`, `max_result_mb`). `KDB_HOST`, `KDB_PORT`, and `KDB_TIMEOUT` env vars override the file.
+**Endpoint config:** `config/kdb.yaml` (`host`, `port`, `timeout_seconds`, `max_result_mb`). The checked-in default is the local mock at `127.0.0.1:9002`; swap it for the real host when ready. `KDB_HOST`, `KDB_PORT`, and `KDB_TIMEOUT` env vars override the file.
 
 **How it works:**
 - `app/services/kdb.py` URL-encodes the expression and GETs it from the kdb+ HTTP endpoint.
 - JSON mode (default) prefixes `.j.j ` so table results come back as JSON and the UI renders a real table.
 - Raw mode returns the q console text output.
+- Table results have a generic client-side filter: it matches text across every column, so no schema-specific filter fields are needed. Space-separated terms are ANDed.
+- Tables paginate at 50 rows per page by default (selector: 50/100/200). The filter always runs over the full response, then pagination applies to the filtered rows.
 - Saved queries live in SQLite at `data/kdb_queries.sqlite3` (gitignored); the table is created on first use.
 - `AgentData` rows contain `time`, `sym`, and 19 data fields.
 
 **APIs:**
 - `GET /api/kdb/info` — `{ host, port, target, configured, timeout_seconds }`
-- `POST /api/kdb/run` — body `{ "query": "select from AgentData", "json_result": true }` → `{ ok, mode, target, query, elapsed_ms, bytes, text, data?, json_error? }`
+- `POST /api/kdb/run` — body `{ "query": "select from AgentData", "json_result": true }` → `{ ok, mode, target, query, elapsed_ms, bytes, data?, text?, json_error? }` (`text` is included for raw mode and JSON-parse fallback only)
 - `GET /api/kdb/queries` — `{ "queries": [{ id, name, body, created_at, updated_at }] }`
 - `POST /api/kdb/queries` — body `{ "name": "…", "body": "select …" }`
 - `DELETE /api/kdb/queries/{id}` — 204 on success
 
 **Safety:** expressions execute on the kdb+ process with its permissions. Keep console queries read-only and filter large tables (date/partition or row limit); the proxy caps responses at `max_result_mb`.
+
+#### Local mock (outside repo)
+
+Sibling folder `../mock_kdb/` on port **9002** — do not check in. It is a dependency-free Python HTTP server that mimics the kdb+ GET interface with a small persisted `AgentData` dataset (90 rows × `time`, `sym`, 19 metrics) in `data/agent_data.json`. It supports the console examples (`tables[]`, `meta`, `count`, `N#select`, simple `where`, and `count`/`avg`/`min`/`max`/`sum ... by sym`) — not full q.
+
+```bash
+# Terminal 1 — mock KDB
+cd ../mock_kdb && python mock.py
+
+# Terminal 2 — My Operations
+uvicorn app.main:app --reload --port 8000
+```
+
+Then open `/kdb_console`. The mock returns `'nyi` for unsupported expressions, which also exercises the error path. Swap `config/kdb.yaml` back to the real actuator host when available.
 
 ## API response contract
 
@@ -167,7 +183,7 @@ Every calculator returns:
 - Left sidebar lists tasks; clicking switches panels and updates the URL (`/tps_calculator`, `/app_dashboard`, `/kdb_console`).
 - Refresh or direct links stay on the active task.
 - Each calculator result has an **(i)** icon; popover shows `formula` and `explanation` from API response.
-- KDB Console: multiline q editor, **Ctrl+Enter** runs the query, JSON mode is applied server-side via `.j.j`, and saved queries persist in SQLite (`data/kdb_queries.sqlite3`).
+- KDB Console: multiline q editor, **Ctrl+Enter** runs the query, JSON mode is applied server-side via `.j.j`, and saved queries persist in SQLite (`data/kdb_queries.sqlite3`). Table results have a generic all-columns filter and client-side pagination (50 rows/page default).
 - Do not duplicate formula logic in JavaScript — always use backend `formula` / `explanation`.
 
 ## Dependencies

@@ -30,6 +30,14 @@
   const kdbTableWrap = document.getElementById("kdb-table-wrap");
   const kdbRaw = document.getElementById("kdb-raw");
   const kdbNote = document.getElementById("kdb-note");
+  const kdbFilter = document.getElementById("kdb-filter");
+  const kdbFilterCount = document.getElementById("kdb-filter-count");
+  const kdbPager = document.getElementById("kdb-pager");
+  const kdbPageRange = document.getElementById("kdb-page-range");
+  const kdbPageLabel = document.getElementById("kdb-page-label");
+  const kdbPrev = document.getElementById("kdb-prev");
+  const kdbNext = document.getElementById("kdb-next");
+  const kdbPageSizeSelect = document.getElementById("kdb-page-size");
   const kdbSavedList = document.getElementById("kdb-saved-list");
   const kdbSavedEmpty = document.getElementById("kdb-saved-empty");
 
@@ -278,9 +286,12 @@
   }
 
   // ---------- KDB Console ----------
-  const KDB_MAX_ROWS = 500;
+  const KDB_DEFAULT_PAGE_SIZE = 50;
   let kdbSaved = [];
   let kdbMsgTimer = null;
+  let kdbTable = null;
+  let kdbPage = 1;
+  let kdbPageSize = KDB_DEFAULT_PAGE_SIZE;
 
   function kdbFlash(message, isError = false) {
     if (!kdbSaveMsg) return;
@@ -322,28 +333,59 @@
     return text.length > 500 ? text.slice(0, 500) + "…" : text;
   }
 
-  function renderKdbTable(rows) {
-    const columns = [];
-    const seen = new Set();
-    rows.slice(0, KDB_MAX_ROWS).forEach((row) => {
-      Object.keys(row).forEach((key) => {
-        if (!seen.has(key)) {
-          seen.add(key);
-          columns.push(key);
-        }
-      });
-    });
-
-    if (!columns.length) {
-      return { raw: JSON.stringify(rows, null, 2) };
+  function normalizeKdbJson(data) {
+    if (Array.isArray(data)) {
+      if (!data.length) {
+        return { columns: [], rows: [] };
+      }
+      if (data.every((row) => row && typeof row === "object" && !Array.isArray(row))) {
+        const columns = [];
+        const seen = new Set();
+        data.forEach((row) => {
+          Object.keys(row).forEach((key) => {
+            if (!seen.has(key)) {
+              seen.add(key);
+              columns.push(key);
+            }
+          });
+        });
+        return { columns, rows: data };
+      }
+      return { columns: ["value"], rows: data.map((value) => ({ value })) };
     }
 
+    if (data && typeof data === "object") {
+      const entries = Object.entries(data);
+      if (!entries.length) {
+        return null;
+      }
+      return {
+        columns: ["key", "value"],
+        rows: entries.map(([key, value]) => ({ key, value })),
+      };
+    }
+
+    return null;
+  }
+
+  function filterKdbRows(rows, columns, term) {
+    const tokens = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return rows;
+    return rows.filter((row) => {
+      const haystack = columns
+        .map((col) => kdbCellText(row[col]))
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
+  }
+
+  function renderKdbTable(columns, rows) {
     const head = `<thead><tr>${columns
       .map((col) => `<th scope="col">${escapeHtml(col)}</th>`)
       .join("")}</tr></thead>`;
 
     const body = rows
-      .slice(0, KDB_MAX_ROWS)
       .map((row) => {
         const cells = columns
           .map((col) => `<td>${escapeHtml(kdbCellText(row[col]))}</td>`)
@@ -352,42 +394,101 @@
       })
       .join("");
 
-    const note =
-      rows.length > KDB_MAX_ROWS
-        ? `Showing the first ${KDB_MAX_ROWS.toLocaleString()} of ${rows.length.toLocaleString()} rows.`
-        : "";
-
-    return {
-      html: `<table class="kdb-table">${head}<tbody>${body}</tbody></table>`,
-      note,
-    };
+    return `<table class="kdb-table">${head}<tbody>${body}</tbody></table>`;
   }
 
-  function renderKdbJson(data) {
-    if (Array.isArray(data)) {
-      if (!data.length) {
-        return { html: '<p class="kdb-empty">0 rows</p>' };
-      }
-      if (data.every((row) => row && typeof row === "object" && !Array.isArray(row))) {
-        return renderKdbTable(data);
-      }
-      return renderKdbTable(data.map((value) => ({ value })));
+  function updateKdbFilter(filteredCount) {
+    if (!kdbFilter) return;
+    const show = Boolean(kdbTable && kdbTable.columns.length);
+    kdbFilter.classList.toggle("hidden", !show);
+    if (!kdbFilterCount) return;
+    if (!show) {
+      kdbFilterCount.textContent = "";
+      return;
+    }
+    const total = kdbTable.rows.length;
+    const active = kdbFilter.value.trim() !== "";
+    kdbFilterCount.textContent = active
+      ? `${filteredCount.toLocaleString()} / ${total.toLocaleString()} rows`
+      : `${total.toLocaleString()} rows`;
+  }
+
+  function resetKdbFilter() {
+    kdbTable = null;
+    kdbPage = 1;
+    if (kdbFilter) {
+      kdbFilter.value = "";
+      kdbFilter.classList.add("hidden");
+    }
+    if (kdbFilterCount) {
+      kdbFilterCount.textContent = "";
+    }
+    if (kdbPager) {
+      kdbPager.classList.add("hidden");
+    }
+    if (kdbPageRange) {
+      kdbPageRange.textContent = "";
+    }
+    if (kdbPageLabel) {
+      kdbPageLabel.textContent = "";
+    }
+  }
+
+  function renderKdbTableState() {
+    if (!kdbTable) return;
+    const term = kdbFilter ? kdbFilter.value : "";
+    const filterActive = term.trim() !== "";
+    const rows = filterKdbRows(kdbTable.rows, kdbTable.columns, term);
+    const total = rows.length;
+    const pageCount = Math.max(1, Math.ceil(total / kdbPageSize));
+    kdbPage = Math.min(Math.max(1, kdbPage), pageCount);
+    const start = (kdbPage - 1) * kdbPageSize;
+    const pageRows = rows.slice(start, start + kdbPageSize);
+
+    if (!kdbTable.columns.length) {
+      kdbTableWrap.innerHTML = '<p class="kdb-empty">0 rows</p>';
+    } else if (!total) {
+      kdbTableWrap.innerHTML = `<p class="kdb-empty">${
+        filterActive ? "No rows match the filter." : "0 rows"
+      }</p>`;
+    } else {
+      kdbTableWrap.innerHTML = renderKdbTable(kdbTable.columns, pageRows);
     }
 
-    if (data && typeof data === "object") {
-      const entries = Object.entries(data);
-      if (!entries.length) {
-        return { raw: JSON.stringify(data, null, 2) };
-      }
-      return renderKdbTable(entries.map(([key, value]) => ({ key, value })));
+    kdbRaw.classList.add("hidden");
+    kdbNote.textContent = "";
+    kdbNote.classList.add("hidden");
+    updateKdbFilter(total);
+    updateKdbPager(total, start, pageRows.length, pageCount);
+  }
+
+  function updateKdbPager(total, rangeStart, shown, pageCount) {
+    if (!kdbPager) return;
+    const show = Boolean(kdbTable && kdbTable.columns.length && total > 0);
+    kdbPager.classList.toggle("hidden", !show);
+    if (!show) {
+      if (kdbPageRange) kdbPageRange.textContent = "";
+      if (kdbPageLabel) kdbPageLabel.textContent = "";
+      return;
     }
 
-    return { raw: JSON.stringify(data, null, 2) };
+    if (kdbPageRange) {
+      const rangeEnd = rangeStart + shown;
+      kdbPageRange.textContent = `Rows ${(
+        rangeStart + 1
+      ).toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()}`;
+    }
+    if (kdbPageLabel) {
+      kdbPageLabel.textContent = `Page ${kdbPage.toLocaleString()} / ${pageCount.toLocaleString()}`;
+    }
+    if (kdbPrev) kdbPrev.disabled = kdbPage <= 1;
+    if (kdbNext) kdbNext.disabled = kdbPage >= pageCount;
   }
 
   function renderKdbResult(payload) {
     if (!kdbResult) return;
     kdbHideError();
+    resetKdbFilter();
 
     let meta = `${payload.elapsed_ms} ms · ${payload.target}`;
     if (payload.bytes) meta += ` · ${formatBytes(payload.bytes)}`;
@@ -399,16 +500,21 @@
       payload.data !== null;
 
     if (hasData) {
-      const rendered = renderKdbJson(payload.data);
-      if (Object.prototype.hasOwnProperty.call(rendered, "raw")) {
-        kdbTableWrap.innerHTML = "";
-        kdbRaw.textContent = rendered.raw;
-        kdbRaw.classList.remove("hidden");
-      } else {
-        kdbRaw.classList.add("hidden");
-        kdbTableWrap.innerHTML = rendered.html;
+      const normalized = normalizeKdbJson(payload.data);
+      if (normalized) {
+        kdbTable = normalized;
+        renderKdbTableState();
+        if (payload.json_error) {
+          kdbNote.textContent = payload.json_error;
+          kdbNote.classList.remove("hidden");
+        }
+        return;
       }
-      const note = payload.json_error || rendered.note || "";
+
+      kdbTableWrap.innerHTML = "";
+      kdbRaw.textContent = JSON.stringify(payload.data, null, 2);
+      kdbRaw.classList.remove("hidden");
+      const note = payload.json_error || "";
       kdbNote.textContent = note;
       kdbNote.classList.toggle("hidden", !note);
       return;
@@ -431,6 +537,7 @@
       kdbResultMeta.textContent = "";
       kdbTableWrap.innerHTML = "";
       kdbRaw.classList.add("hidden");
+      resetKdbFilter();
       kdbShowError("Enter a q expression to run.");
       kdbQuery.focus();
       return;
@@ -443,6 +550,7 @@
     kdbTableWrap.innerHTML = "";
     kdbRaw.classList.add("hidden");
     kdbHideError();
+    resetKdbFilter();
 
     try {
       const payload = await postJson("/api/kdb/run", {
@@ -454,6 +562,7 @@
       kdbResultMeta.textContent = "";
       kdbTableWrap.innerHTML = "";
       kdbRaw.classList.add("hidden");
+      resetKdbFilter();
       kdbShowError(err.message);
     } finally {
       kdbRun.disabled = false;
@@ -578,6 +687,30 @@
       e.preventDefault();
       runKdbQuery();
     }
+  });
+
+  kdbFilter?.addEventListener("input", () => {
+    kdbPage = 1;
+    renderKdbTableState();
+  });
+
+  kdbPrev?.addEventListener("click", () => {
+    kdbPage = Math.max(1, kdbPage - 1);
+    renderKdbTableState();
+  });
+
+  kdbNext?.addEventListener("click", () => {
+    kdbPage += 1;
+    renderKdbTableState();
+  });
+
+  kdbPageSizeSelect?.addEventListener("change", () => {
+    const size = Number(kdbPageSizeSelect.value);
+    if (Number.isFinite(size) && size > 0) {
+      kdbPageSize = size;
+    }
+    kdbPage = 1;
+    renderKdbTableState();
   });
 
   document.querySelectorAll(".kdb-chip").forEach((chip) => {
