@@ -7,6 +7,7 @@
   const PATH_TO_TASK = {
     "/tps_calculator": "tps",
     "/app_dashboard": "dashboard",
+    "/kdb_console": "kdb",
   };
 
   // App Dashboard elements (needed early for activateTask)
@@ -14,6 +15,23 @@
   const dashboardMeta = document.getElementById("dashboard-meta");
   const dashboardError = document.getElementById("dashboard-error");
   const dashboardRefresh = document.getElementById("dashboard-refresh");
+
+  // KDB Console elements
+  const kdbTarget = document.getElementById("kdb-target");
+  const kdbQuery = document.getElementById("kdb-query");
+  const kdbRun = document.getElementById("kdb-run");
+  const kdbJson = document.getElementById("kdb-json");
+  const kdbSaveName = document.getElementById("kdb-save-name");
+  const kdbSaveBtn = document.getElementById("kdb-save");
+  const kdbSaveMsg = document.getElementById("kdb-save-msg");
+  const kdbResult = document.getElementById("kdb-result");
+  const kdbResultMeta = document.getElementById("kdb-result-meta");
+  const kdbErrorEl = document.getElementById("kdb-error");
+  const kdbTableWrap = document.getElementById("kdb-table-wrap");
+  const kdbRaw = document.getElementById("kdb-raw");
+  const kdbNote = document.getElementById("kdb-note");
+  const kdbSavedList = document.getElementById("kdb-saved-list");
+  const kdbSavedEmpty = document.getElementById("kdb-saved-empty");
 
   function escapeHtml(str) {
     return String(str)
@@ -170,6 +188,10 @@
     if (taskId === "dashboard") {
       loadDashboard();
     }
+    if (taskId === "kdb") {
+      loadKdbInfo();
+      loadKdbSaved();
+    }
   }
 
   // Sidebar navigation
@@ -187,6 +209,12 @@
   // Load dashboard if this page was opened/refreshed on that route
   if (PATH_TO_TASK[window.location.pathname] === "dashboard") {
     loadDashboard();
+  }
+
+  // Load KDB console metadata if this page was opened/refreshed on that route
+  if (PATH_TO_TASK[window.location.pathname] === "kdb") {
+    loadKdbInfo();
+    loadKdbSaved();
   }
 
   dashboardRefresh?.addEventListener("click", () => loadDashboard());
@@ -248,6 +276,349 @@
     }
     return data;
   }
+
+  // ---------- KDB Console ----------
+  const KDB_MAX_ROWS = 500;
+  let kdbSaved = [];
+  let kdbMsgTimer = null;
+
+  function kdbFlash(message, isError = false) {
+    if (!kdbSaveMsg) return;
+    kdbSaveMsg.textContent = message;
+    kdbSaveMsg.classList.toggle("kdb-msg-error", isError);
+    kdbSaveMsg.classList.remove("hidden");
+    clearTimeout(kdbMsgTimer);
+    kdbMsgTimer = setTimeout(() => kdbSaveMsg.classList.add("hidden"), 5000);
+  }
+
+  function kdbShowError(message) {
+    if (!kdbErrorEl) return;
+    kdbErrorEl.textContent = message;
+    kdbErrorEl.classList.remove("hidden");
+  }
+
+  function kdbHideError() {
+    if (!kdbErrorEl) return;
+    kdbErrorEl.textContent = "";
+    kdbErrorEl.classList.add("hidden");
+  }
+
+  function formatBytes(bytes) {
+    if (typeof bytes !== "number" || Number.isNaN(bytes)) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function kdbCellText(value) {
+    let text;
+    if (value === null || value === undefined) {
+      text = "";
+    } else if (typeof value === "object") {
+      text = JSON.stringify(value);
+    } else {
+      text = String(value);
+    }
+    return text.length > 500 ? text.slice(0, 500) + "…" : text;
+  }
+
+  function renderKdbTable(rows) {
+    const columns = [];
+    const seen = new Set();
+    rows.slice(0, KDB_MAX_ROWS).forEach((row) => {
+      Object.keys(row).forEach((key) => {
+        if (!seen.has(key)) {
+          seen.add(key);
+          columns.push(key);
+        }
+      });
+    });
+
+    if (!columns.length) {
+      return { raw: JSON.stringify(rows, null, 2) };
+    }
+
+    const head = `<thead><tr>${columns
+      .map((col) => `<th scope="col">${escapeHtml(col)}</th>`)
+      .join("")}</tr></thead>`;
+
+    const body = rows
+      .slice(0, KDB_MAX_ROWS)
+      .map((row) => {
+        const cells = columns
+          .map((col) => `<td>${escapeHtml(kdbCellText(row[col]))}</td>`)
+          .join("");
+        return `<tr>${cells}</tr>`;
+      })
+      .join("");
+
+    const note =
+      rows.length > KDB_MAX_ROWS
+        ? `Showing the first ${KDB_MAX_ROWS.toLocaleString()} of ${rows.length.toLocaleString()} rows.`
+        : "";
+
+    return {
+      html: `<table class="kdb-table">${head}<tbody>${body}</tbody></table>`,
+      note,
+    };
+  }
+
+  function renderKdbJson(data) {
+    if (Array.isArray(data)) {
+      if (!data.length) {
+        return { html: '<p class="kdb-empty">0 rows</p>' };
+      }
+      if (data.every((row) => row && typeof row === "object" && !Array.isArray(row))) {
+        return renderKdbTable(data);
+      }
+      return renderKdbTable(data.map((value) => ({ value })));
+    }
+
+    if (data && typeof data === "object") {
+      const entries = Object.entries(data);
+      if (!entries.length) {
+        return { raw: JSON.stringify(data, null, 2) };
+      }
+      return renderKdbTable(entries.map(([key, value]) => ({ key, value })));
+    }
+
+    return { raw: JSON.stringify(data, null, 2) };
+  }
+
+  function renderKdbResult(payload) {
+    if (!kdbResult) return;
+    kdbHideError();
+
+    let meta = `${payload.elapsed_ms} ms · ${payload.target}`;
+    if (payload.bytes) meta += ` · ${formatBytes(payload.bytes)}`;
+    kdbResultMeta.textContent = meta;
+
+    const hasData =
+      payload.mode === "json" &&
+      Object.prototype.hasOwnProperty.call(payload, "data") &&
+      payload.data !== null;
+
+    if (hasData) {
+      const rendered = renderKdbJson(payload.data);
+      if (Object.prototype.hasOwnProperty.call(rendered, "raw")) {
+        kdbTableWrap.innerHTML = "";
+        kdbRaw.textContent = rendered.raw;
+        kdbRaw.classList.remove("hidden");
+      } else {
+        kdbRaw.classList.add("hidden");
+        kdbTableWrap.innerHTML = rendered.html;
+      }
+      const note = payload.json_error || rendered.note || "";
+      kdbNote.textContent = note;
+      kdbNote.classList.toggle("hidden", !note);
+      return;
+    }
+
+    kdbTableWrap.innerHTML = "";
+    kdbRaw.textContent = payload.text || "";
+    kdbRaw.classList.remove("hidden");
+    const note = payload.json_error || "";
+    kdbNote.textContent = note;
+    kdbNote.classList.toggle("hidden", !note);
+  }
+
+  async function runKdbQuery() {
+    if (!kdbQuery || !kdbRun) return;
+    const query = kdbQuery.value.trim();
+
+    if (!query) {
+      if (kdbResult) kdbResult.classList.remove("hidden");
+      kdbResultMeta.textContent = "";
+      kdbTableWrap.innerHTML = "";
+      kdbRaw.classList.add("hidden");
+      kdbShowError("Enter a q expression to run.");
+      kdbQuery.focus();
+      return;
+    }
+
+    kdbRun.disabled = true;
+    kdbRun.textContent = "Running…";
+    if (kdbResult) kdbResult.classList.remove("hidden");
+    kdbResultMeta.textContent = "Running…";
+    kdbTableWrap.innerHTML = "";
+    kdbRaw.classList.add("hidden");
+    kdbHideError();
+
+    try {
+      const payload = await postJson("/api/kdb/run", {
+        query,
+        json_result: kdbJson ? kdbJson.checked : true,
+      });
+      renderKdbResult(payload);
+    } catch (err) {
+      kdbResultMeta.textContent = "";
+      kdbTableWrap.innerHTML = "";
+      kdbRaw.classList.add("hidden");
+      kdbShowError(err.message);
+    } finally {
+      kdbRun.disabled = false;
+      kdbRun.textContent = "Run";
+    }
+  }
+
+  function renderKdbSaved() {
+    if (!kdbSavedList) return;
+    if (!kdbSaved.length) {
+      kdbSavedList.innerHTML = "";
+      if (kdbSavedEmpty) {
+        kdbSavedEmpty.textContent =
+          "No saved queries yet — run one, name it, and hit Save.";
+        kdbSavedEmpty.classList.remove("hidden");
+      }
+      return;
+    }
+    if (kdbSavedEmpty) kdbSavedEmpty.classList.add("hidden");
+
+    kdbSavedList.innerHTML = kdbSaved
+      .map((item) => {
+        const preview = String(item.body || "")
+          .replace(/\s+/g, " ")
+          .slice(0, 90);
+        return `<li class="kdb-saved-item">
+          <button type="button" class="kdb-saved-load" data-kdb-load="${item.id}" title="Load ${escapeHtml(item.name)}">
+            <span class="kdb-saved-name">${escapeHtml(item.name)}</span>
+            <span class="kdb-saved-preview">${escapeHtml(preview)}</span>
+          </button>
+          <button type="button" class="kdb-saved-delete" data-kdb-delete="${item.id}" title="Delete" aria-label="Delete ${escapeHtml(item.name)}">×</button>
+        </li>`;
+      })
+      .join("");
+  }
+
+  async function loadKdbSaved() {
+    if (!kdbSavedList) return;
+    try {
+      const res = await fetch("/api/kdb/queries");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          data.detail || res.statusText || "Could not load saved queries"
+        );
+      }
+      kdbSaved = Array.isArray(data.queries) ? data.queries : [];
+      renderKdbSaved();
+    } catch (err) {
+      kdbSavedList.innerHTML = "";
+      if (kdbSavedEmpty) {
+        kdbSavedEmpty.textContent = err.message;
+        kdbSavedEmpty.classList.remove("hidden");
+      }
+    }
+  }
+
+  async function loadKdbInfo() {
+    if (!kdbTarget) return;
+    try {
+      const res = await fetch("/api/kdb/info");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || res.statusText || "Endpoint unavailable");
+      }
+      kdbTarget.textContent = data.configured
+        ? data.target
+        : `${data.target} · not configured`;
+      kdbTarget.classList.toggle("kdb-target-warn", !data.configured);
+      kdbTarget.title = data.configured
+        ? `Configured in config/kdb.yaml · timeout ${data.timeout_seconds}s`
+        : "Edit config/kdb.yaml or set KDB_HOST/KDB_PORT.";
+    } catch (err) {
+      kdbTarget.textContent = "endpoint unavailable";
+      kdbTarget.classList.add("kdb-target-warn");
+      kdbTarget.title = err.message;
+    }
+  }
+
+  async function saveKdbQuery() {
+    if (!kdbQuery || !kdbSaveName) return;
+    const name = kdbSaveName.value.trim();
+    const body = kdbQuery.value.trim();
+
+    if (!name) {
+      kdbFlash("Give the query a name first.", true);
+      kdbSaveName.focus();
+      return;
+    }
+    if (!body) {
+      kdbFlash("There is no query to save.", true);
+      kdbQuery.focus();
+      return;
+    }
+
+    if (kdbSaveBtn) kdbSaveBtn.disabled = true;
+    try {
+      const res = await fetch("/api/kdb/queries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, body }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || res.statusText || "Could not save query");
+      }
+      kdbSaveName.value = "";
+      kdbFlash(`Saved “${data.name}”.`);
+      await loadKdbSaved();
+    } catch (err) {
+      kdbFlash(err.message, true);
+    } finally {
+      if (kdbSaveBtn) kdbSaveBtn.disabled = false;
+    }
+  }
+
+  kdbRun?.addEventListener("click", runKdbQuery);
+  kdbSaveBtn?.addEventListener("click", saveKdbQuery);
+
+  kdbQuery?.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runKdbQuery();
+    }
+  });
+
+  document.querySelectorAll(".kdb-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (!kdbQuery) return;
+      kdbQuery.value = chip.dataset.query || "";
+      kdbQuery.focus();
+    });
+  });
+
+  kdbSavedList?.addEventListener("click", async (e) => {
+    const loadBtn = e.target.closest("[data-kdb-load]");
+    if (loadBtn) {
+      const item = kdbSaved.find((q) => q.id === Number(loadBtn.dataset.kdbLoad));
+      if (item && kdbQuery) {
+        kdbQuery.value = item.body;
+        kdbQuery.focus();
+      }
+      return;
+    }
+
+    const deleteBtn = e.target.closest("[data-kdb-delete]");
+    if (!deleteBtn) return;
+
+    const id = Number(deleteBtn.dataset.kdbDelete);
+    const item = kdbSaved.find((q) => q.id === id);
+    if (!window.confirm(`Delete saved query “${item ? item.name : ""}”?`)) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/kdb/queries/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || res.statusText || "Delete failed");
+      }
+      await loadKdbSaved();
+    } catch (err) {
+      kdbFlash(err.message, true);
+    }
+  });
 
   // Sustain TPS form
   document.getElementById("form-sustain")?.addEventListener("submit", async (e) => {

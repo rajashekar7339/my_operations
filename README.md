@@ -27,6 +27,7 @@ Open http://127.0.0.1:8000
 |------|-------------|
 | TPS Calculator | Sustain TPS + Fixed Dataset Duration side by side |
 | App Dashboard | App1–3 version matrix across envs/regions (east/west) with conflict coloring |
+| KDB Console | Run q expressions against kdb+ over HTTP; table results and saved queries |
 
 Click the **(i)** icon on calculator results to see the formula and worked example.
 
@@ -37,6 +38,10 @@ cd ../mock_actuators && uvicorn mock:app --reload --port 9001
 ```
 
 Then run My Operations and open **App Dashboard**.
+
+### KDB Console
+
+Point `config/kdb.yaml` at your kdb+ HTTP endpoint (the same `host:port` you use in the browser), or set `KDB_HOST` / `KDB_PORT` environment variables. Open **KDB Console**, type a q expression, and press **Ctrl+Enter** to run it. Results render as tables via the `.j.j` JSON view; saved queries are stored in SQLite at `data/kdb_queries.sqlite3`.
 
 ## Docs for agents
 

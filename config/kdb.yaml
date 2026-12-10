@@ -1,0 +1,10 @@
+# kdb+ endpoint used by the KDB Console (sidebar → KDB Console).
+# Use the same host:port you open in the browser, e.g.
+#   http://<host>:2345/select from AgentData
+#
+# Environment variables KDB_HOST, KDB_PORT and KDB_TIMEOUT override these values.
+host: YOUR_KDB_HOST
+port: 2345
+timeout_seconds: 60
+# Safety cap on the response size read by the console.
+max_result_mb: 30

@@ -135,6 +135,61 @@
           <span class="legend-item"><span class="legend-swatch tone-na"></span> N/A</span>
         </div>
       </section>
+
+      <section class="task-panel{% if active_task == 'kdb' %} active{% endif %}" id="panel-kdb">
+        <header class="panel-header panel-header-row">
+          <h1>KDB Console</h1>
+          <span class="kdb-target" id="kdb-target" title="Endpoint from config/kdb.yaml">…</span>
+        </header>
+
+        <div class="kdb-grid">
+          <div class="kdb-main">
+            <div class="kdb-editor-card">
+              <div class="kdb-toolbar">
+                <label class="kdb-check" for="kdb-json">
+                  <input type="checkbox" id="kdb-json" checked>
+                  JSON results
+                </label>
+                <span class="kdb-hint">Ctrl+Enter to run</span>
+                <button type="button" class="btn-primary" id="kdb-run">Run</button>
+              </div>
+              <textarea id="kdb-query" spellcheck="false" placeholder="e.g. select from AgentData" aria-label="q expression"></textarea>
+              <div class="kdb-save-row">
+                <input type="text" id="kdb-save-name" maxlength="120" placeholder="Name this query to save it…" autocomplete="off">
+                <button type="button" class="btn-secondary" id="kdb-save">Save</button>
+              </div>
+              <p class="kdb-msg hidden" id="kdb-save-msg"></p>
+            </div>
+
+            <div class="kdb-examples">
+              <span class="kdb-examples-label">Examples</span>
+              <button type="button" class="kdb-chip" data-query="tables[]">tables[]</button>
+              <button type="button" class="kdb-chip" data-query="meta AgentData">meta AgentData</button>
+              <button type="button" class="kdb-chip" data-query="count AgentData">count AgentData</button>
+              <button type="button" class="kdb-chip" data-query="10#select from AgentData">first 10 rows</button>
+              <button type="button" class="kdb-chip" data-query="select cnt:count i by sym from AgentData">count by sym</button>
+            </div>
+            <p class="kdb-schema-note">AgentData rows: time, sym, and 19 data fields. Keep queries read-only and filter large tables.</p>
+
+            <div class="kdb-result hidden" id="kdb-result">
+              <div class="kdb-result-header">
+                <span class="kdb-result-meta" id="kdb-result-meta"></span>
+              </div>
+              <p class="kdb-error hidden" id="kdb-error"></p>
+              <div class="kdb-table-wrap" id="kdb-table-wrap"></div>
+              <pre class="kdb-raw hidden" id="kdb-raw"></pre>
+              <p class="kdb-note hidden" id="kdb-note"></p>
+            </div>
+          </div>
+
+          <aside class="kdb-saved-card">
+            <h2>Saved queries</h2>
+            <p class="kdb-saved-hint">Stored in SQLite at <code>data/kdb_queries.sqlite3</code>.</p>
+            <p class="kdb-empty hidden" id="kdb-saved-empty">No saved queries yet.</p>
+            <ul class="kdb-saved-list" id="kdb-saved-list"></ul>
+          </aside>
+        </div>
+      </section>
     </main>
   </div>
 

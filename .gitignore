@@ -15,3 +15,6 @@ build/
 .env
 .env.*
 !.env.example
+
+# KDB Console saved queries (SQLite)
+data/
